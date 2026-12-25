@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>リスナー君のアトリエ · ResComGet</title>
+<link rel="stylesheet" href="style.css">
+<main>
+  <header><div><div class="eyebrow">RESCOMGET / CHARACTER STUDY 01</div><h1>リスナー君のアトリエ<span>小さな相棒と、配信をいっしょに。</span></h1></div><button class="prototype view-switch" id="listener-view" aria-pressed="false">リスナーUIを試す</button></header>
+  <section class="studio" aria-label="キャラクタープレビュー">
+    <div class="stage-toolbar"><div class="live-dot"></div><strong>配信画面のイメージ</strong><span id="count-label">5人が参加中</span><button id="pause" aria-pressed="false">一時停止</button></div>
+    <div class="stage-wrap"><canvas id="stage" aria-label="色の違うリスナー君が歩いたり座ったりするプレビュー"></canvas><div class="stage-caption"><span>YOUR STREAM</span><small>この帯の中で、のんびり過ごします。</small></div></div>
+    <div class="stage-footer"><span id="status" role="status" aria-live="polite">ミントを操作できます。下のボタンでリアクション。</span><span id="life-label">操作待ち</span><span id="fps">30 fps設定</span></div>
+  </section>
+  <div class="workspace">
+    <section class="control-panel">
+      <p class="listener-notice" hidden>リスナー画面の操作試作です。まだ配信には送信されません。</p>
+      <div class="section-head admin-only"><h2>だれで参加する？</h2><span>色の違いも確認できます</span></div>
+      <div id="people" class="people admin-only" aria-label="操作するキャラクター"></div>
+      <div class="species"><span>選んだキャラの種類</span><div id="species" aria-label="キャラクターの種類"><button data-kind="human" aria-pressed="true">人型</button><button data-kind="cat" aria-pressed="false">ねこ</button><button data-kind="dog" aria-pressed="false">いぬ</button><button data-kind="capybara" aria-pressed="false">カピバラ</button><button data-kind="penguin" aria-pressed="false">ペンギン</button><button data-kind="hamster" aria-pressed="false">ハムスター</button></div></div>
+      <div id="human-colors" class="human-colors" aria-label="人型の色"></div>
+      <div class="section-head actions-head"><h2>ひと押しでリアクション</h2><label class="switch admin-only"><input id="autonomy" type="checkbox" checked>のんびり自律行動</label></div>
+      <div class="actions" id="reactions">
+        <button data-action="cheer"><span>📣</span>応援</button><button data-action="laugh"><span>😆</span>笑う</button><button data-action="surprise"><span>❗</span>びっくり</button><button data-action="clap"><span>👏</span>拍手</button><button data-action="shrug"><span>💧</span>あきれる</button><button data-action="sad"><span>💧</span>しょんぼり</button>
+      </div>
+      <div class="motions" id="motions"><button data-action="walk">歩く</button><button data-action="dash">ダッシュ</button><button data-action="jump">小ジャンプ</button><button data-action="sit">座る</button><button data-action="sleep">寝る</button><button data-action="idle">直立</button></div>
+      <div class="motions" id="destinations"><button data-destination="left">左へ寄る</button><button data-destination="center">中央へ寄る</button><button data-destination="right">右へ寄る</button><button id="emoji-toss" disabled>絵文字ぽん ↑</button></div>
+      <section class="listener-emojis" hidden>
+        <div class="section-head"><h2>好きな絵文字で反応</h2><div class="emoji-modes"><button id="emoji-bubble-mode" aria-pressed="true">吹き出し</button><button id="emoji-toss-mode" aria-pressed="false" disabled>ぽん ↑</button></div></div>
+        <p id="emoji-permission">ぽんは配信者が許可したときに使えます。</p>
+        <div id="emoji-grid" class="emoji-grid" aria-label="よく使う絵文字"></div>
+        <div id="recent-emojis" class="recent-emojis" aria-label="最近使った絵文字"></div>
+        <form id="custom-emoji-form"><label for="custom-emoji">ほかの絵文字</label><div class="emoji-input"><input id="custom-emoji" maxlength="32" placeholder="好きな絵文字を1つ" autocomplete="off"><button>送る</button></div><small>PCは Win ＋ . ／スマホは絵文字キーボードから。</small></form>
+        <p id="emoji-error" role="alert"></p>
+      </section>
+      <div class="idle-settings admin-only">
+        <div class="section-head"><h2>操作していない間の過ごし方</h2><button id="reset-idle" type="button">放置の流れをやり直す</button></div>
+        <p>時間はそれぞれのキャラを最後に操作してから。消えていても操作すると戻ります。</p>
+        <div class="idle-fields">
+          <label>自律行動を再開するまで<input id="auto-delay" type="number" min="0" max="600" value="8"> 秒</label>
+          <label><span><input id="sleep-enabled" type="checkbox" checked>放置で寝る</span><input id="sleep-delay" type="number" min="1" max="3600" value="45"> 秒後</label>
+          <label><span><input id="fade-enabled" type="checkbox" checked>放置で消える</span><input id="fade-delay" type="number" min="1" max="7200" value="75"> 秒後から</label>
+          <label>薄くなる時間<input id="fade-duration" type="number" min="0.5" max="120" step="0.5" value="10"> 秒</label>
+        </div>
+        <p id="timing-error" role="alert"></p>
+      </div>
+    </section>
+    <aside class="control-panel settings">
+      <div class="section-head"><h2>見え方を調整</h2><span class="small-tag">LOCAL</span></div>
+      <label>表示する人数<select id="population"><option value="1">1人をじっくり</option><option value="5" selected>5人でのんびり</option><option value="10">10人でにぎやか</option><option value="20">20人でサイズ確認</option></select></label>
+      <label>キャラの大きさ <output id="size-label">64px</output><input id="size" type="range" min="36" max="96" step="2" value="64"></label>
+      <div class="area-settings">
+        <h3>キャラの活動範囲</h3>
+        <label>帯の幅 <output id="area-width-label">100%</output><input id="area-width" type="range" min="30" max="100" step="5" value="100"></label>
+        <label>帯の高さ <output id="area-height-label">210px</output><input id="area-height" type="range" min="210" max="320" step="10" value="210"></label>
+        <label>寄せる位置<select id="area-align"><option value="left">左</option><option value="center" selected>中央</option><option value="right">右</option></select></label>
+        <label class="area-guide"><input id="area-guide" type="checkbox" checked>活動範囲の目安を表示</label>
+        <label>重なり方<select id="spacing-mode"><option value="free" selected>自由に集まる（自律歩行だけゆるく回避）</option><option value="strict">間隔を確保する（入りきらなければ場所待ち）</option></select></label>
+        <p>普段は重なっても大丈夫。自律で歩くときだけ近くの相手を避けます。「間隔を確保する」では寝姿の幅も予約します。</p>
+      </div>
+      <div class="area-settings">
+        <h3>配信者側の演出許可</h3>
+        <label class="area-guide"><input id="allow-effects" type="checkbox">派手な演出を許可する</label>
+        <label>投げる絵文字<select id="toss-emoji" disabled><option>✨</option><option>❤️</option><option>👏</option><option>📣</option></select></label>
+        <label>投げる高さ <output id="toss-height-label">90px</output><input id="toss-height" type="range" min="30" max="160" step="10" value="90" disabled></label>
+        <p>許可したときだけ「絵文字ぽん」が使えます。高さは帯の内側に収めます。許可を外すと演出中の絵文字も消えます。</p>
+      </div>
+      <label>背景<select id="background"><option value="stream">配信イメージ</option><option value="light">明るい背景</option><option value="dark">暗い背景</option><option value="transparent">透明の確認</option></select></label>
+      <div class="inline-options"><label><input id="names" type="checkbox" checked>名前を表示</label><label><input id="sixty" type="checkbox">60fps</label></div>
+      <p class="note">このプレビュー内だけで動きます。<br>音声・コメント取得・OBSには接続しません。</p>
+    </aside>
+  </div>
+  <footer><span>小さな相棒、6種類。柄や犬種も選べます。</span><span>人も動物も、操作は同じ。</span></footer>
+</main>
+<script src="appearance.js"></script><script src="animals.js"></script><script src="emoji-utils.js"></script><script src="preferences.js"></script><script src="characters.js"></script><script src="listener-ui.js"></script>
+</html>

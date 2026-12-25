@@ -1,0 +1,19 @@
+.gateway{max-width:760px}.gateway h1{margin:12px 0 18px;font-size:27px}.gateway h2,.gateway legend{font-size:15px;font-weight:600}.gateway section{margin-top:18px}.gateway .intro{font-size:12px;color:#70817b;line-height:1.9}.gateway button{border:1px solid #dce4d7;border-radius:8px;padding:9px 13px;background:#fafbf7}.gateway button:disabled{opacity:.45;cursor:default}.gateway .primary{background:#286b5e;color:white;border-color:#286b5e;margin-top:12px}.gateway .row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.gateway .row .primary{margin:0}.gateway label{font-size:12px;display:block;margin:12px 0}.gateway label select{font-size:14px}.gateway fieldset{border:0;margin:0;padding:0;min-width:0}.gateway .actions{grid-template-columns:repeat(4,1fr);margin-top:14px}.gateway .participant{display:flex;align-items:center;gap:14px;border-bottom:1px solid #e1e5dc;padding:12px 0;font-size:12px}.gateway .participant svg{width:34px;height:38px}.gateway .avatar-row{display:flex;align-items:center;gap:18px}.gateway #avatar svg{width:62px;height:72px}.gateway #connection,.gateway #result{font-size:12px;line-height:1.8}.gateway[data-off] #state-title{color:#a34b49}.gateway .emoji-grid{margin:16px 0}.gateway .note{font-size:11px}.gateway a{color:#286b5e}.gateway #participants:empty:after{content:'まだ参加者はいません。';display:block;color:#70817b;font-size:12px;padding-top:16px}
+.gateway .emoji-input button{background:#286b5e;color:white}
+.render-preview{width:100%;min-height:140px;border:1px solid #dce4d7;border-radius:9px;margin-top:12px;background:#f3f4ef}.gateway input[readonly],.scene-grid input[type=number]{width:100%;padding:8px;border:1px solid #dce4d7;border-radius:7px;font:inherit;box-sizing:border-box}.scene-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.scene-grid label{margin:0}.scene-grid input[type=number]{display:block;margin-top:5px}.gateway #scene-form button{margin-top:12px}@media(max-width:480px){.scene-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.gateway #variant-label[hidden],.gateway #color-label[hidden]{display:none}
+
+.embedded .browser-only{display:none}
+.gateway details.control-panel{margin-top:18px}
+.gateway details.control-panel>summary{cursor:pointer;font-size:15px;font-weight:600;color:#225c50;padding:5px 0}
+.embedded .gateway{padding-top:0}
+.embedded .gateway>section:first-of-type{margin-top:0}
+
+.embedded[data-tab] .gateway>:is(section,details){display:none}
+.embedded[data-tab="0"] .gateway>:is(#reception,#connection-management),
+.embedded[data-tab="1"] .gateway>:is(#scene-preview,#stamp-options,#obs-tools),
+.embedded[data-tab="2"] .gateway>#stamp-panel{display:block}
+.embedded .gateway{max-width:960px}
+.embedded #stamp-options label{display:block;margin:8px 0}
+.embedded #stamp-options audio{display:block;margin:8px 0}

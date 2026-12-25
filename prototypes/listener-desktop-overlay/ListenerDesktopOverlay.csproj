@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><TargetFramework>net6.0-windows10.0.17763.0</TargetFramework><PlatformTarget>x64</PlatformTarget>
+    <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <Version>1.0.0-beta.1</Version><AssemblyName>ListenerDesktopOverlay</AssemblyName><ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup><Using Remove="System.Windows.Forms"/><Using Remove="System.Drawing"/>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3650.58"/>
+  </ItemGroup>
+</Project>

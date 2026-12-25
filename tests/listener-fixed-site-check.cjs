@@ -1,0 +1,36 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{DatabaseSync}=require('node:sqlite'),{randomUUID}=require('node:crypto');
+(async()=>{
+ const {createListenerBridge}=await import('../prototypes/listener-gateway/fixed-site-core.mjs');
+ const sql=new DatabaseSync(':memory:');sql.exec(fs.readFileSync(path.join(__dirname,'../prototypes/listener-gateway/fixed-site-schema.sql'),'utf8'));
+ const db={prepare(query){const stmt=sql.prepare(query);let values=[];return{bind(...args){values=args;return this},async first(){return stmt.get(...values)||null},async run(){return{meta:{changes:Number(stmt.run(...values).changes)}}}}}};
+ let now=1_000_000,requests=[],fetchError=false;const key='1'.repeat(64),lease=randomUUID(),other=randomUUID(),origin='https://listener-fixture.trycloudflare.com',site='https://fixed.example';let checks=0;
+ const handle=createListenerBridge({db,token:key,now:()=>now,fetchUpstream:async(url,options)=>{requests.push({url,options});if(fetchError)throw new Error('disconnected');return new Response(JSON.stringify({enabled:true,effects:false,epoch:'test',csrf:'fixture',server_time:now}),{headers:{'Set-Cookie':'__Host-rcg_listener_v1='+('a'.repeat(32))+'.'+('b'.repeat(64))+'; Path=/; HttpOnly; SameSite=Strict; Secure'}});}});
+ const request=(route,{method='GET',body,auth,headers={}}={})=>handle(new Request(site+route,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(auth?{Authorization:'Bearer '+auth}:{}),...headers},body:body?JSON.stringify(body):undefined}));
+ const owner=(route,body)=>request('/bridge/'+route,{method:'POST',body,auth:key});
+ const check=(ok,name)=>{assert.ok(ok,name);checks++;console.log('PASS '+name)};
+ check(!(await(await request('/api/session')).json()).enabled,'Stable page starts offline without a published tunnel');
+ check((await request('/api/join',{method:'POST',body:{},headers:{Origin:site}})).status===409,'Offline join is rejected');
+ check((await request('/bridge/claim',{method:'POST',body:{lease,origin}})).status===401,'Publishing requires the independent owner secret');
+ check((await owner('claim',{lease,origin:'http://127.0.0.1:17871'})).status===400,'Owner configuration cannot proxy a local admin or arbitrary origin');
+ check((await owner('claim',{lease,origin})).status===200,'Owner can publish one narrowly validated tunnel origin');
+ check((await owner('claim',{lease:other,origin})).status===409,'A second helper cannot replace a live lease');
+ check((await owner('claim',{lease,origin})).status===200,'Same claim is idempotent');
+ const response=await request('/api/session');check(response.status===200&&response.headers.get('set-cookie').startsWith('__Host-rcg_listener_v1='),'Browser session cookie is returned on the fixed origin');
+ check(requests.at(-1).url===origin+'/api/session','Only an allowed listener endpoint is proxied');
+ await request('/api/state');check(requests.at(-1).url.endsWith('/api/session'),'An offline-to-online browser bootstraps its CSRF and cookie');
+ check((await request('/api/config',{method:'POST',body:{enabled:true},headers:{Origin:site}})).status===404,'Administrative paths are never proxied');
+ check((await request('/api/command',{method:'POST',body:{action:'jump'},headers:{Origin:'https://attacker.example'}})).status===403,'Cross-origin commands are rejected before reaching the local PC');
+ await request('/api/command',{method:'POST',body:{action:'jump'},headers:{Origin:site,'X-CSRF-Token':'fixture','Cookie':'auth=secret; __Host-rcg_listener_v1='+('a'.repeat(32))+'.'+('b'.repeat(64))}});
+ check(requests.at(-1).options.headers.get('origin')===origin&&!requests.at(-1).options.headers.get('cookie').includes('auth='),'Relay forwards only the listener cookie and validated upstream origin');
+ await owner('close',{lease:other});check((await(await request('/api/state')).json()).enabled,'Old or unrelated close cannot end the current reservation');
+ now+=40000;check((await owner('pulse',{lease})).status===200,'Heartbeat extends the short publication lease');
+ now+=60001;check(!(await(await request('/api/state')).json()).enabled,'Lost local helper heartbeat closes the stable page automatically');
+ check((await owner('pulse',{lease})).status===409,'An expired heartbeat cannot reopen a stale stream');
+ await owner('claim',{lease:other,origin});await owner('close',{lease});check((await(await request('/api/state')).json()).enabled,'Stale shutdown cannot close a newly claimed stream');
+ fetchError=true;check(!(await(await request('/api/state')).json()).enabled,'Unreachable PC becomes an offline response');fetchError=false;
+ check((await request('/api/command',{method:'POST',body:{large:'a'.repeat(3000)},headers:{Origin:site}})).status===503,'Oversized command is bounded and not forwarded');
+ for(let i=0;i<362;i++){now+=40000;assert.equal((await owner('pulse',{lease:other})).status,200);}
+ check((await(await request('/api/state')).json()).enabled,'Valid helper pulses keep a long stream published beyond four hours');
+ now+=60001;check(!(await(await request('/api/state')).json()).enabled,'A long stream still closes within its short lease after the helper stops');
+ sql.close();console.log(checks+' fixed-site checks passed.');
+})().catch(e=>{console.error(e);process.exitCode=1});

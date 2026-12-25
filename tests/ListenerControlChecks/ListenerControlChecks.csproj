@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net6.0-windows10.0.17763.0</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><PlatformTarget>x64</PlatformTarget><StartupObject>ListenerControlChecks</StartupObject></PropertyGroup>
+ <ItemGroup><Using Remove="System.Windows.Forms"/><Using Remove="System.Drawing"/>
+  <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3650.58"/>
+  <Compile Include="../../prototypes/listener-desktop-overlay/Program.cs" Link="Controller.cs"/>
+  <Compile Include="../../prototypes/listener-desktop-overlay/SetupPage.cs" Link="SetupPage.cs"/>
+  <Compile Include="../../prototypes/listener-desktop-overlay/TaskbarLayout.cs" Link="TaskbarLayout.cs"/>
+  <Compile Include="../../prototypes/listener-desktop-overlay/ParticipationControl.cs" Link="ParticipationControl.cs"/>
+  <Compile Include="../../prototypes/listener-desktop-overlay/OwnedServiceJob.cs" Link="OwnedServiceJob.cs"/>
+ </ItemGroup>
+</Project>

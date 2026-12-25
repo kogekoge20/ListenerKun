@@ -1,0 +1,68 @@
+.stamp-picture{display:inline-block;width:86px;height:86px;vertical-align:middle}.stamp-picture svg,.stamp-picture img,.stamp-picture canvas{width:100%;height:100%;object-fit:contain}.stamp-grid{display:flex;flex-wrap:wrap;gap:8px}.stamp-grid button{display:flex;flex-direction:column;align-items:center;min-width:104px;max-width:140px;font-size:12px}.stamp-grid button span:last-child{overflow-wrap:anywhere}.stamp-status{font-size:12px;line-height:1.8}.stamp-review-card{border-top:1px solid #dce4d7;padding:12px 0}.stamp-review-card p{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}.stamp-review-card audio{display:block;width:100%;max-width:300px}.stamp-form input[type=text],.stamp-form input[type=number],.stamp-form textarea{box-sizing:border-box;width:100%;max-width:100%;padding:7px;border:1px solid #dce4d7;border-radius:6px;font:inherit}.stamp-form input[type=file]{max-width:100%;font-size:12px}.stamp-form .stamp-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.stamp-art .pose,.ground,.glint,.bang,.vein,.steam{transform-box:fill-box;transform-origin:center}
+.stamp-art-clap .palm{animation:applaud .30s ease-in-out infinite}
+.stamp-clap-impact{animation:contact .30s linear infinite}
+@keyframes applaud{
+ 0%,25%,100%{d:path("M64 104C50 126 28 130 24 114C21 103 26 92 31 85C38 75 50 81 47 92L45 99")}
+ 70%,84%{d:path("M64 104C52 115 62 139 80 133C93 129 100 110 100 98C100 85 87 83 83 95L79 103")}
+}
+@keyframes contact{0%,65%,100%{opacity:0}70%,87%{opacity:1}}
+.stamp-art-angry .pose{animation:fume .14s linear infinite alternate}
+.stamp-flush{animation:heat 1.45s ease-in-out infinite}
+.vein{animation:throb .54s ease-in-out infinite}
+.steam{animation:puff 1s ease-out infinite}
+.stamp-art-angry g[transform] .steam{animation-delay:-.43s}
+@keyframes heat{0%,100%{opacity:.22}45%,72%{opacity:.9}}
+@keyframes fume{from{transform:translateX(-1.6px)}to{transform:translateX(1.6px)}}
+@keyframes throb{50%{transform:scale(1.23)}}
+@keyframes puff{0%{opacity:0;transform:translate(14px,23px) scale(.2)}26%,65%{opacity:1}100%{opacity:0;transform:translate(-14px,-4px) scale(1.08)}}
+.stamp-art-happy .pose{transform-origin:center bottom;animation:leap .64s infinite}
+.stamp-art-happy .ground{animation:lift .64s infinite}
+.glint{animation:shine .65s ease-in-out infinite alternate}
+.stamp-art-happy g:nth-child(odd) .glint{animation-delay:-.55s}
+@keyframes leap{
+ 0%,100%{transform:scale(1.07,.87)}
+ 12%{transform:translateY(-8px) scale(.97,1.03);animation-timing-function:ease-out}
+ 48%{transform:translateY(-31px) rotate(-4deg);animation-timing-function:ease-in}
+ 86%{transform:translateY(-5px) scale(.97,1.03)}
+}
+@keyframes lift{48%{transform:scaleX(.52);opacity:.06}}
+@keyframes shine{from{transform:scale(.45) rotate(-15deg)}to{transform:scale(1.12) rotate(12deg)}}
+.stamp-art-surprise .stamp-silhouette{animation:startle 1.6s infinite}
+.stamp-art-surprise .pose{animation:shudder 1.6s infinite}
+.bang{animation:exclaim 1.6s infinite}
+@keyframes startle{
+ 0%,22%,90%,100%{d:path("M100 34C60 34 39 68 62 101Q46 108 45 133C44 149 58 152 65 141Q68 136 67 129L61 160C59 180 84 181 90 165L97 151H103L110 165C116 181 141 180 139 160L133 129Q132 136 135 141C142 152 156 149 155 133Q154 108 138 101C161 68 140 34 100 34Z")}
+ 29%,72%{d:path("M100 34C60 34 39 68 62 101Q48 93 40 70C33 50 13 56 18 78Q25 115 65 129L61 160C59 180 84 181 90 165L97 151H103L110 165C116 181 141 180 139 160L135 129Q175 115 182 78C187 56 167 50 160 70Q152 93 138 101C161 68 140 34 100 34Z")}
+}
+@keyframes shudder{22%,49%{transform:none}29%,37%{transform:translate(-3px,-7px)}33%,41%{transform:translate(3px,-6px)}}
+@keyframes exclaim{0%,22%,84%,100%{opacity:0;transform:scale(.2)}29%{opacity:1;transform:scale(1.12)}36%,72%{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.stamp-art *{animation:none!important}}
+
+.stamp-static *{animation:none!important}
+.stamp-picture{position:relative;overflow:hidden;flex:none}
+.stamp-picture>svg,.stamp-picture>img,.stamp-picture>canvas{display:block;position:static;inset:auto;max-width:100%;max-height:100%;object-fit:contain}
+
+.stamp-faceless .stamp-face{display:none}
+
+.stamp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.stamp-grid button{min-width:0;max-width:none;width:100%;padding:8px 5px;border-radius:12px;font-size:14px;box-sizing:border-box}
+.stamp-grid .stamp-picture{width:70px;height:70px;max-width:100%}
+.stamp-grid p{margin:4px 0 0;max-width:100%;overflow-wrap:anywhere;line-height:1.4}
+.stamp-grid button:focus-visible,.stamp-panel summary:focus-visible{outline:3px solid #538d80;outline-offset:3px}
+.stamp-panel details{margin-top:16px}.stamp-panel summary{cursor:pointer;padding:10px 0}
+.stamp-panel .stamp-status{font-size:14px;overflow-wrap:anywhere}
+#stamp-submit-status{font-size:14px;line-height:1.7;border-radius:10px;padding:12px;overflow-wrap:anywhere}
+#stamp-submit-status:empty{display:none}
+#stamp-submit-status[data-state=success]{color:#225f4c;background:#e9f4ed;border:1px solid #afcfb9}
+#stamp-submit-status[data-state=sending]{background:#f4f1e8;border:1px solid #ddd3b7}
+#stamp-submit-status[data-state=error]{color:#8f3535;background:#fff0ec;border:1px solid #e4b9ae}
+#stamp-manager{width:min(460px,calc(100vw - 32px));max-height:85vh;box-sizing:border-box;overflow:auto;border:1px solid #c9d6cd;border-radius:18px;padding:20px;background:#fff;color:#183c32}
+#stamp-manager::backdrop{background:rgba(15,30,25,.45)}
+#stamp-manager .stamp-manager-close{float:right}#stamp-manager h3{margin-top:6px;overflow-wrap:anywhere}
+#stamp-manager .stamp-manager-preview{display:block;width:150px;height:150px;margin:12px auto}
+#stamp-manager .stamp-form label{display:block;margin:14px 0 8px}#stamp-manager p{overflow-wrap:anywhere;line-height:1.7}
+#stamp-manager button{margin:5px 5px 5px 0}#stamp-manager audio{width:100%}
+.stamp-sound-badge{display:inline-block;margin-top:3px;padding:2px 7px;border-radius:999px;background:#d9ede6;color:#204d3f;font-size:.75rem;line-height:1.35;white-space:nowrap}
+#stamp-manager .stamp-edit-fields{border:0;padding:0;margin:0;min-inline-size:0}
+#stamp-manager .stamp-edit-fields [hidden]{display:none}

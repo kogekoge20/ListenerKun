@@ -1,0 +1,9 @@
+@import url('/stamp-ui.css');
+#stamp-display{position:absolute;inset:0;pointer-events:none;overflow:hidden}.stamp-live{position:absolute;transform:translate(-50%,-50%);transform-origin:50% 85%;animation:stamp-pop .42s cubic-bezier(.2,.75,.3,1)}.stamp-live .stamp-picture{width:100%;height:100%}.stamp-live.stamp-motion-off{animation:none}@keyframes stamp-pop{0%{opacity:0;transform:translate(-50%,calc(-50% + var(--stamp-hop,16px))) scale(.08)}60%{opacity:1;transform:translate(-50%,calc(-50% - var(--stamp-hop,16px))) scale(1.1)}82%{transform:translate(-50%,-50%) scale(.97)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}@media(prefers-reduced-motion:reduce){.stamp-live{animation:none}}
+
+.desktop-fullwindow #canvas{position:absolute;left:0;bottom:0;width:100%;height:auto}
+
+.range-guide{pointer-events:none;position:fixed;box-sizing:border-box;border:3px solid #42dbff;background:#42dbff10;color:#062d39;z-index:2}
+.range-guide span{position:absolute;left:5px;top:5px;background:#82eaff;border-radius:5px;padding:4px 9px;font:600 13px "Yu Gothic UI",sans-serif;white-space:nowrap}
+.range-guide.actor-range{border:3px dashed #a4ed54;background:#a4ed5412}
+.actor-range span{left:auto;right:5px;top:auto;bottom:5px;background:#cafa88;color:#233d13}

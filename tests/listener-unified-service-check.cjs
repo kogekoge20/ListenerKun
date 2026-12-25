@@ -1,0 +1,27 @@
+const assert=require('node:assert/strict');const {createUnifiedService}=require('../prototypes/listener-gateway/unified-service.cjs');
+(async()=>{
+ let count=0;const check=(ok,label)=>{assert.ok(ok,label);count++;console.log('PASS '+label)};
+ const healthy={enabled:false,publicAvailable:true,scene:{width:1000,height:240},epoch:'fixture',publicUrl:null};
+ let state=null,events=[],created=0,closed=0,tunnelStarts=0,tunnelStops=0;
+ const service=createUnifiedService({emit:e=>events.push(e),fetchImpl:async()=>{if(!state)throw new Error('offline');return Response.json(state)},readConfig:()=>({site:'https://fixed-fixture.test.chatgpt.site'}),makeGateway:()=>({async start(){created++;state={...healthy}},async close(){closed++;state=null}}),makeTunnel:options=>({async start(){tunnelStarts++;options.onReady()},async stop(){tunnelStops++}})});
+ await service.prepare();check(created===1&&tunnelStarts===1&&events.at(-1).type==='ready','One prepare starts the missing server and fixed connection');
+ check(state.enabled===false,'Preparing never switches participation ON');
+ await service.prepare();check(created===1&&tunnelStarts===1,'Repeated prepare never creates duplicate owned services');
+ await service.stop();check(closed===1&&tunnelStops===1,'Stop closes services started by this controller');
+ state={...healthy,publicUrl:'https://existing.trycloudflare.com'};events=[];
+ const reused=createUnifiedService({emit:e=>events.push(e),fetchImpl:async url=>Response.json(url.startsWith('http:')?state:{epoch:'fixture',csrf:'public-fixture'}),readConfig:()=>({site:'https://fixed-fixture.test.chatgpt.site'}),makeGateway:()=>{throw new Error('must not start')},makeTunnel:()=>{throw new Error('must not start')}});
+ await reused.prepare();check(events.at(-1).type==='ready','Existing server and matching fixed connection are reused');await reused.stop();check(state.publicUrl!=null&&state.enabled===false,'Stopping a reusing controller does not terminate an external server or connection');
+ events=[];const old=createUnifiedService({emit:e=>events.push(e),fetchImpl:async url=>Response.json(url.startsWith('http:')?state:{epoch:'closed'}),readConfig:()=>({site:'https://fixed-fixture.test.chatgpt.site'})});await old.prepare();check(events.at(-1).type==='error'&&events.at(-1).message.includes('以前の公開用cmd'),'An old temporary tunnel is reported instead of silently replacing it');await old.stop();
+ let waiting;state=null;let starts=0;const delayed=createUnifiedService({emit:()=>{},fetchImpl:async()=>{if(!state)throw new Error('offline');return Response.json(state)},makeGateway:()=>({async start(){starts++;await new Promise(r=>waiting=r);state={...healthy}},async close(){}}),makeTunnel:o=>({async start(){o.onReady()},async stop(){}}),readConfig:()=>({site:'https://fixed-fixture.test.chatgpt.site'})});
+ const first=delayed.prepare();await new Promise(r=>setImmediate(r));await delayed.prepare();waiting();await first;check(starts===1,'Overlapping prepare requests are serialized');await delayed.stop();
+ let attempts=0,failedClosed=0;state={...healthy};events=[];
+ const retry=createUnifiedService({emit:e=>events.push(e),fetchImpl:async()=>Response.json(state),readConfig:()=>({site:'https://fixed-fixture.test.chatgpt.site'}),makeTunnel:o=>({async start(){if(++attempts===1)throw new Error('offline');o.onReady()},async stop(){failedClosed++}})});
+ await retry.prepare();check(events.at(-1).type==='error'&&failedClosed===1,'A failed connection is disposed before retry');await retry.prepare();check(attempts===2&&events.at(-1).type==='ready','Retry creates a fresh connection instead of reporting a stale helper as ready');await retry.stop();
+ let paused=false;const pause=createUnifiedService({fetchImpl:async(url,options)=>{if(url.endsWith('/api/session'))return Response.json({csrf:'1'.repeat(64)});if(url.endsWith('/api/config')){const data=JSON.parse(options.body);paused=data.enabled===false&&data.effects===false;return Response.json({})}return Response.json({...healthy,enabled:true});}});
+ await pause.pauseReception();check(paused,'Explicit stop can switch an existing gateway reception OFF without killing its process');await pause.stop();
+ let completeTunnel;const progress=[];const slowPublic=createUnifiedService({emit:e=>progress.push(e),fetchImpl:async()=>Response.json({...healthy}),readConfig:()=>({site:'https://fixed-fixture.test.chatgpt.site'}),makeTunnel:o=>({async start(){completeTunnel=o.onReady},async stop(){}})});
+ const preparing=slowPublic.prepare();await new Promise(r=>setImmediate(r));
+ check(progress.some(e=>e.type==='server-ready')&&!progress.some(e=>e.type==='ready'),'Local server readiness is emitted while public connection is still pending');
+ completeTunnel();await preparing;check(progress.at(-1).type==='ready','Public ready is reported only after the tunnel confirms readiness');await slowPublic.stop();
+ console.log(count+' unified service checks passed.');
+})().catch(e=>{console.error(e);process.exitCode=1});

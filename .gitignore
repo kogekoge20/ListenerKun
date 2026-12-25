@@ -1,0 +1,11 @@
+/data/
+**/bin/
+**/obj/
+/.packages/
+/.dotnet-home/
+.env*
+*.key
+*.user
+*.pfx
+*.p12
+node_modules/
