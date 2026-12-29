@@ -54,6 +54,14 @@ static class ListenerControlChecks
   try
   {
    var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+   var longest="https://"+new string('a',63)+"."+new string('b',63)+".chatgpt.site/";
+   Check(ParticipationControl.ShareUrl(ConnectionMode.Fixed,longest)==longest,"Long valid fixed hostname is accepted");
+   Check(ParticipationControl.ShareUrl(ConnectionMode.Quick,"https://"+new string('a',64)+".trycloudflare.com/")==null,
+     "Malformed public hostnames cannot reach the QR encoder");
+   foreach(int length in new[]{36,62,63,78,111,longest.Length,152}){
+     var input=length==longest.Length?longest:"https://"+new string('x',length-8);
+     Check(ReadQr.Decode(ListenerShareWindow.RenderCode(input))==input,"QR pixels decode with valid format and parity at "+length+" bytes");
+   }
    var utf8Start=ParticipationControl.CreateServiceStartInfo(root);utf8Start.ArgumentList.Clear();utf8Start.ArgumentList.Add("-e");utf8Start.ArgumentList.Add("process.stdout.write(JSON.stringify({type:'status',message:'リスナー君の固定URL：準備できました。'}));process.stderr.write('接続を準備中です');");
    using(var utf8Process=Process.Start(utf8Start)!){var stdout=utf8Process.StandardOutput.ReadToEnd();var stderr=utf8Process.StandardError.ReadToEnd();Check(utf8Process.WaitForExit(5000)&&stdout.Contains("リスナー君の固定URL：準備できました。")&&stderr=="接続を準備中です","Real Node UTF-8 status and error output preserve Japanese characters");}
    var setupRoot=Path.Combine(output,"setup-"+Guid.NewGuid().ToString("N"));
@@ -64,21 +72,54 @@ static class ListenerControlChecks
    var tabs=Find<TabControl>(content).Single();Check(tabs.Items.Count==4&&tabs.SelectedIndex==0&&((TabItem)tabs.Items[3]).Header.ToString()=="接続設定","Start on participation with a separate connection tab");
    var setup=Find<SetupPage>(content).Single();
    bool Includes(string term)=>Find<TextBlock>(content).Any(t=>t.Text.Contains(term));
+   tabs.SelectedIndex=1;content.UpdateLayout();
+   Check(Includes("動物デザイン　イラスト調"),"Offline defaults show the illustrated animal design");
+   var settings=Find<ParticipationControl>(content).Single();
+   var details=Find<Expander>(settings).Single();
+   var panes=settings.Children.OfType<ScrollViewer>().ToArray();
+   void ArrangeDisplay(double width,double height){
+    var size=new Size(width-18,height-42);
+    content.Measure(size);content.Arrange(new Rect(size));content.UpdateLayout();Pump();
+    Console.WriteLine($"Display {width}x{height} "+string.Join(", ",panes.Select(p=>$"{p.ExtentHeight:F0}/{p.ViewportHeight:F0}")));
+   }
+   Check(controller.Width==Math.Min(1040,SystemParameters.WorkArea.Width)&&controller.Height==Math.Min(980,SystemParameters.WorkArea.Height),
+     "Controller starts within the desktop work area");
+   details.IsExpanded=true;
+   ArrangeDisplay(1040,980);
+   Check(panes.Length==2&&panes.All(p=>p.ComputedVerticalScrollBarVisibility!=Visibility.Visible&&p.ScrollableHeight==0),
+     "Both display panes fit at default size with placement details expanded");
+   var layout=new RenderTargetBitmap((int)content.ActualWidth,(int)content.ActualHeight,96,96,PixelFormats.Pbgra32);
+   layout.Render(content);var layoutEncoder=new PngBitmapEncoder();layoutEncoder.Frames.Add(BitmapFrame.Create(layout));
+   using(var file=File.Create(Path.Combine(output,"display-layout.png")))layoutEncoder.Save(file);
+   ArrangeDisplay(800,620);
+   Check(panes.All(p=>p.ComputedVerticalScrollBarVisibility==Visibility.Visible&&p.ViewportHeight>0),
+     "A smaller window keeps both display panes scrollable");
+   foreach(var pane in panes)pane.ScrollToBottom();
+   content.UpdateLayout();Pump();
+   details.IsExpanded=false;
+   ArrangeDisplay(1040,980);
+   Check(panes.All(p=>p.VerticalOffset==0&&p.ScrollableHeight==0),"Restoring the window clears unnecessary scrolling");
+   ArrangeDisplay(898,842);
    tabs.SelectedIndex=2;content.UpdateLayout();
    Check(Includes("顔なし")&&Includes("標準 4 種")&&!Directory.Exists(Path.GetDirectoryName(config)),"Defaults visible without creating gateway data");
    Check(Includes("承認待ち")&&Includes("非公開のスタンプ")&&Includes("申請の確認と承認は「まとめて準備」"),"Unavailable stamp actions retain headings and preparation hints");
    var stampsFolder=Path.Combine(setupRoot,"listener-gateway","stamps");
    Directory.CreateDirectory(stampsFolder);
+   var sceneFile=Path.Combine(setupRoot,"listener-gateway","scene.json");
+   File.WriteAllText(sceneFile,System.Text.Json.JsonSerializer.Serialize(new{version=1,scene=new{width=1000,height=240,size=64,animalStyle="classic"}}));
    var catalog=Path.Combine(stampsFolder,"catalog.json");
    File.WriteAllText(catalog,"{broken");
    tabs.SelectedIndex=1;content.UpdateLayout();
    Check(Includes("読み取れません")&&File.ReadAllText(catalog)=="{broken","Invalid catalog is left intact");
+   Check(Includes("動物デザイン　プロトタイプ"),"A saved classic selection is labeled as prototype");
+   File.WriteAllText(sceneFile,System.Text.Json.JsonSerializer.Serialize(new{version=1,scene=new{width=1000,height=240,size=64}}));
    var sample=System.Text.Json.JsonSerializer.Serialize(new{version=1,settings=new{faceless=false,volume=73},records=new[]{new{status="approved",name="承認サンプル"},new{status="pending",name="未承認サンプル"}}});
    File.WriteAllText(catalog,sample);
    tabs.SelectedIndex=2;content.UpdateLayout();
    Check(Includes("顔付き")&&Includes("73%")&&Includes("承認サンプル")&&!Includes("未承認サンプル")&&File.ReadAllText(catalog)==sample,"Offline tab shows saved face and approved stamps only");
    tabs.SelectedIndex=1;content.UpdateLayout();
    Check(Includes("顔付き")&&Includes("固定URLへの接続や参加ONは不要"),"Display tab explains what preparation unlocks");
+   Check(Includes("動物デザイン　イラスト調"),"A saved scene without a style uses the new default");
    Check(Includes("キャラクターの表示設定・OBSプレビュー")&&Includes("スタンプの表示・音・受付設定")&&Includes("OBS負荷試験"),"Display section names are visible before preparation");
    tabs.SelectedIndex=0;content.UpdateLayout();
    Directory.CreateDirectory(folder);
@@ -121,9 +162,33 @@ static class ListenerControlChecks
    owner.Close();
    Check(Find<Button>(content).Any(b=>b.Content?.ToString()=="使い方")&&!File.Exists(config),"Guide can be reopened and does not create a registration");
    tabs.SelectedIndex=3;content.UpdateLayout();
+   void SelectMode(string label){
+     var button=Find<RadioButton>(setup).Single(b=>Equals(b.Content,label));
+     button.IsChecked=true;button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));content.UpdateLayout();
+   }
+   var pref=Path.Combine(folder,"connection-mode.txt");
+   Check(setup.Mode==ConnectionMode.Local&&!File.Exists(pref),"First launch is local and does not create a mode file");
+   SelectMode("かんたん接続（一時URL）");
+   Check(ConnectionPreference.Read(folder)==ConnectionMode.Quick&&!File.Exists(config)&&Includes("cloudflared.exe が見つかりません"),"Quick mode is persisted without fixed registration");
+   Check(Find<Button>(setup).Any(b=>Equals(b.Content,"配置先フォルダーを開く"))&&Includes("一時URLで招待する"),"Quick setup links and instructions");
+   tabs.SelectedIndex=0;content.UpdateLayout();
+   Check(!Find<Button>(content).Single(b=>Equals(b.Content,"リスナーURLをコピー")).IsEnabled,"Quick copy disabled before live connection");
+   Find<Button>(content).Single(b=>Equals(b.Content,"まとめて準備")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   Check(Includes("接続ツールが見つかりません")&&Find<ParticipationControl>(content).Single().CanConfigure,"Missing cloudflared stays idle and suggests setup");
+   Find<Button>(content).Single(b=>Equals(b.Content,"接続設定")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   content.UpdateLayout();
+   Check(tabs.SelectedIndex==3,"Connection shortcut opens the correct tab");
+   Check(ParticipationControl.ShareUrl(ConnectionMode.Quick,"https://example.trycloudflare.com")=="https://example.trycloudflare.com/" &&
+     ParticipationControl.ShareUrl(ConnectionMode.Quick,"https://example.test.chatgpt.site")==null &&
+     ParticipationControl.ShareUrl(ConnectionMode.Quick,"http://127.0.0.1:17871")==null &&
+     ParticipationControl.ShareUrl(ConnectionMode.Quick,"https://example.trycloudflare.com/a")==null &&
+     ParticipationControl.ShareUrl(ConnectionMode.Fixed,"https://example.trycloudflare.com")==null &&
+     ParticipationControl.ShareUrl(ConnectionMode.Fixed,"https://example.test.chatgpt.site")=="https://example.test.chatgpt.site/",
+     "Only matching HTTPS participant root URLs can be shared");
    var snap=new RenderTargetBitmap(880,800,96,96,PixelFormats.Pbgra32);snap.Render(content);
    var shot=new PngBitmapEncoder();shot.Frames.Add(BitmapFrame.Create(snap));using(var file=File.Create(Path.Combine(output,"setup.png")))shot.Save(file);
    void Press(string label)=>Find<Button>(setup).Single(b=>b.Content?.ToString()==label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   SelectMode("固定URL（ChatGPT Sites）");
    Find<Expander>(setup).Single().IsExpanded=true;content.UpdateLayout();
    var url=Find<TextBox>(setup).Single();var secret=Find<PasswordBox>(setup).Single();
    var pending=Path.Combine(setupRoot,"listener-gateway","pending-site.key");
@@ -149,6 +214,16 @@ static class ListenerControlChecks
    Check(saved.Contains("sample.fixture.chatgpt.site\"")&&secret.Password.Length==0,"Saving normalizes the URL and clears the key");
    secret.Password=new string('b',64);Press("接続設定を保存");
    Check(File.ReadAllText(config)==saved,"No implicit replacement of an existing registration");
+   SelectMode("かんたん接続（一時URL）");
+   Check(File.ReadAllText(config)==saved&&ConnectionPreference.Read(folder)==ConnectionMode.Quick&&secret.Password.Length==0,"Changing to quick preserves credentials and clears unsaved secret");
+   SelectMode("ローカル動作確認");
+   Check(ConnectionPreference.Read(folder)==ConnectionMode.Local&&File.ReadAllText(config)==saved,"Local overrides a saved fixed site");
+   File.WriteAllText(pref,"unknown");
+   Check(ConnectionPreference.Read(folder)==ConnectionMode.Local,"Unknown preference fails closed");
+   File.Delete(pref);
+   Check(ConnectionPreference.Read(folder)==ConnectionMode.Fixed,"Existing fixed sites retain their original mode on upgrade");
+   SelectMode("固定URL（ChatGPT Sites）");
+   secret.Password=new string('c',64);
    tabs.SelectedIndex=0;content.UpdateLayout();Pump();
    Check(secret.Password.Length==0,"Leaving setup clears any unsaved key");
    Check(tabs.Items.Cast<TabItem>().All(t=>t.Content==null)&&Find<ParticipationControl>(content).Count()==1,"The shared WebView host is independent of tab focus");
@@ -159,13 +234,20 @@ static class ListenerControlChecks
    var image=new RenderTargetBitmap(880,800,96,96,PixelFormats.Pbgra32);image.Render(content);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(image));using(var file=File.Create(Path.Combine(output,"control-layout.png")))encoder.Save(file);
    controller.Close();var frame=new DispatcherFrame();Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>frame.Continue=false));Dispatcher.PushFrame(frame);
    Check(!File.Exists(Path.Combine(folder,"settings.json")),"Unprepared controller leaves overlay placement untouched");
+   const string quickUrl="https://smartphone-preview.trycloudflare.com/";
    var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();var fixtureUrl=$"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
-   var serving=Task.Run(async()=>{try{while(true){var client=await listener.AcceptTcpClientAsync();_ = Task.Run(async()=>{using(client){var stream=client.GetStream();using var reader=new StreamReader(stream,Encoding.ASCII,false,1024,true);var first=await reader.ReadLineAsync();while(!string.IsNullOrEmpty(await reader.ReadLineAsync())){}var text=first?.Contains("api/state")==true?"{\"enabled\":false}":"<!doctype html><title>Isolated manager fixture</title><h1>参加管理画面の表示テスト</h1><button>参加受付は変更しません</button><script>window.chrome.webview.postMessage(JSON.stringify({count:'1 / 20',rows:['リスナー 1'],url:''}))</script>";var body=Encoding.UTF8.GetBytes(text);await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));await stream.WriteAsync(body);}});}}catch{}});
+   var serving=Task.Run(async()=>{try{while(true){var client=await listener.AcceptTcpClientAsync();_ = Task.Run(async()=>{using(client){var stream=client.GetStream();using var reader=new StreamReader(stream,Encoding.ASCII,false,1024,true);var first=await reader.ReadLineAsync();while(!string.IsNullOrEmpty(await reader.ReadLineAsync())){}var text=first?.Contains("api/state")==true?System.Text.Json.JsonSerializer.Serialize(new{enabled=false,publicUrl=quickUrl}):"<!doctype html><title>Isolated manager fixture</title><h1>参加管理画面の表示テスト</h1><button>参加受付は変更しません</button><script>window.chrome.webview.postMessage(JSON.stringify({count:'1 / 20',rows:['リスナー 1'],url:''}))</script>";var body=Encoding.UTF8.GetBytes(text);await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));await stream.WriteAsync(body);}});}}catch{}});
    var fixtureRoot=Path.Combine(setupRoot,"service");
    var serviceDir=Directory.CreateDirectory(Path.Combine(fixtureRoot,"prototypes","listener-gateway"));
    File.WriteAllText(Path.Combine(serviceDir.FullName,"unified-service.cjs"),
-    "require('node:readline').createInterface({input:process.stdin}).on('line',s=>{const op=JSON.parse(s).op;if(op==='prepare')setTimeout(()=>console.log(JSON.stringify({type:'ready',message:'ready'})),120);else setTimeout(()=>process.exit(op==='stop_all'?0:1),120)})");
-   int localShows=0;var controlView=new ParticipationControl(fixtureRoot,Path.Combine(output,"isolated-webview"),()=>{localShows++;return Task.CompletedTask;},()=>{},fixtureUrl);
+    "require('node:readline').createInterface({input:process.stdin}).on('line',s=>{const {op,mode}=JSON.parse(s);if(op==='prepare')setTimeout(()=>console.log(JSON.stringify({type:'ready',publicReady:mode==='quick',message:'ready'})),120);else setTimeout(()=>process.exit(op==='stop_all'?0:1),120)})");
+   var fakeTools=Directory.CreateDirectory(Path.Combine(fixtureRoot,"data/listener-gateway/tools"));
+   File.WriteAllText(Path.Combine(fakeTools.FullName,"cloudflared.exe"),"test marker only");
+   int localShows=0;var copies=new List<string>();bool clipboardBusy=false,readBusy=false;
+   string clipboardText="";int reads=0;
+   var controlView=new ParticipationControl(fixtureRoot,Path.Combine(output,"isolated-webview"),()=>{localShows++;return Task.CompletedTask;},()=>{},fixtureUrl,
+     text=>{if(clipboardBusy)throw new System.Runtime.InteropServices.COMException();copies.Add(text);clipboardText=text;},
+     ()=>{reads++;if(readBusy)throw new System.Runtime.InteropServices.COMException();return clipboardText;});
    var testWindow=new Window{Content=controlView,Width=860,Height=700,Left=-10000,Top=-10000,ShowActivated=false,ShowInTaskbar=false};
    try
    {
@@ -178,14 +260,58 @@ static class ListenerControlChecks
     controlView.HandleLine("{\"type\":\"server-ready\",\"message\":\"固定URLへの接続を準備中です\"}");Pump();
     Check(localShows==1&&Find<TextBlock>(controlView).Any(t=>t.Text=="固定URLへの接続を準備中です"),"Repeated server readiness preserves Japanese progress and does not open duplicate displays");
     var toggle=Find<Button>(controlView).Single(b=>Equals(b.Content,"まとめて準備"));
+    controlView.SelectMode(ConnectionMode.Quick);
+    var share=Find<Button>(controlView).Single(b=>Equals(b.Content,"リスナーURLをコピー"));
     void ClickToggle()=>toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     ClickToggle();ClickToggle();
     Check(!toggle.IsEnabled&&Equals(toggle.Content,"準備中…")&&!controlView.CanConfigure,"Preparation prevents duplicate requests and configuration changes");
     Check(Until(()=>toggle.IsEnabled&&Equals(toggle.Content,"まとめて停止"))&&!controlView.CanConfigure,"The same button switches to stop after readiness");
+    Check(share.IsEnabled,"App sends explicit quick mode and enables copy on confirmation");
+    ListenerShareWindow? Invite()=>testWindow.OwnedWindows.OfType<ListenerShareWindow>().SingleOrDefault();
+    void Click(Button button)=>button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    Click(share);
+    Check(Until(()=>Invite()?.IsVisible==true)&&copies.Single()==quickUrl,"Quick copy opens a nonmodal confirmation for the public link");
+    var invitation=Invite()!;
+    var panel=(FrameworkElement)invitation.Content;panel.UpdateLayout();
+    var displayed=Find<TextBox>(panel).Single();
+    Check(displayed.IsReadOnly&&displayed.Text==quickUrl&&testWindow.IsEnabled,"Displayed link is selectable while controller remains interactive");
+    var code=Find<Image>(panel).Single();
+    var picture=new RenderTargetBitmap((int)panel.ActualWidth,(int)panel.ActualHeight,96,96,PixelFormats.Pbgra32);
+    picture.Render(panel);var encoderQr=new PngBitmapEncoder();encoderQr.Frames.Add(BitmapFrame.Create(picture));
+    using(var file=File.Create(Path.Combine(output,"listener-qr.png")))encoderQr.Save(file);
+    var corner=code.TranslatePoint(new Point(),panel);
+    var qr=new CroppedBitmap(picture,new Int32Rect((int)Math.Round(corner.X),(int)Math.Round(corner.Y),
+        (int)Math.Round(code.ActualWidth),(int)Math.Round(code.ActualHeight)));
+    Check(ReadQr.Decode(qr)==copies.Single(),"Rendered QR pixels and clipboard contain identical participant URLs");
+    var again=Find<Button>(panel).Single(b=>Equals(b.Content,"もう一度コピー"));
+    Click(again);
+    Check(Until(()=>copies.Count==2)&&Invite()==invitation&&copies.Last()==quickUrl,"Repeat copy rechecks the address and reuses the same window");
+    Check(reads==0,"Successful writes never read the clipboard");
+    clipboardBusy=true;Click(again);
+    Check(Until(()=>reads==1)&&Find<TextBlock>(panel).Any(t=>t.Text=="リスナーURLをコピーしました。")&&
+      Find<TextBlock>(controlView).Any(t=>t.Text=="URLをコピーしました。"),"A matching URL after a write error is reported as copied");
+    clipboardText=quickUrl+"other";Click(again);
+    Check(Until(()=>Find<TextBlock>(panel).Any(t=>t.Text.Contains("手動でコピー")))&&Invite()==invitation,"Clipboard failure leaves QR and selectable link available");
+    readBusy=true;Click(again);
+    Check(Until(()=>reads==3)&&Find<TextBlock>(panel).Any(t=>t.Text.Contains("確認できません")),"Unreadable clipboard keeps the manual copy fallback");
+    clipboardBusy=readBusy=false;Click(again);
+    Check(Until(()=>Find<TextBlock>(panel).Any(t=>t.Text=="リスナーURLをコピーしました。")),"A successful retry clears the fallback message");
+    controlView.HandleLine("{\"type\":\"disconnected\",\"publicReady\":false,\"message\":\"公開接続が終了しました。\"}");
+    Check(Until(()=>!share.IsEnabled&&Invite()==null),"Losing the temporary connection closes stale QR and disables copy");
+    controlView.HandleLine("{\"type\":\"ready\",\"publicReady\":true,\"message\":\"ready\"}");
+    Check(Until(()=>share.IsEnabled),"New publication enables sharing again");
+    Click(share);Check(Until(()=>Invite()!=null),"New connection can reopen QR");
     using var capture=File.Create(Path.Combine(output,"embedded-management.png"));var preview=view.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png,capture);Check(Until(()=>preview.IsCompleted)&&preview.IsCompletedSuccessfully,"Embedded management content can be captured for visual verification");
     ClickToggle();
     Check(Until(()=>Equals(toggle.Content,"停止中…"))&&!toggle.IsEnabled,"Stop is disabled during shutdown");
     Check(Until(()=>Equals(toggle.Content,"まとめて準備")&&toggle.IsEnabled)&&controlView.CanConfigure,"Stop restores preparation and configuration");
+    Check(Invite()==null,"Explicit stop closes QR");
+    File.WriteAllText(Path.Combine(fakeTools.Parent!.FullName,"fixed-public.json"),System.Text.Json.JsonSerializer.Serialize(new{site=longest,key="never-copy-this"}));
+    controlView.SelectMode(ConnectionMode.Fixed);Click(share);
+    Check(Until(()=>Invite()?.IsVisible==true)&&copies.Last()==longest&&ReadQr.Decode((BitmapSource)Find<Image>(Invite()!).Single().Source)==longest,
+      "Saved fixed URL uses the long QR format without the connection key");
+    controlView.SelectMode(ConnectionMode.Local);
+    Check(Invite()==null&&!share.IsEnabled,"Switching to local closes the invitation and disables sharing");
    }
    finally{
     var shutdown=controlView.ShutdownAsync();Until(()=>shutdown.IsCompleted);testWindow.Close();listener.Stop();

@@ -3,7 +3,7 @@
 const {randomUUID}=require('node:crypto');
 function createWorld({now=Date.now,random=Math.random}={}){
  const actors=new Map();let enabled=false,allowEffects=false,revision=0,epoch='',effects=[];
- let scene={width:1000,height:240,size:64,autonomy:true,autoAfter:8,sleepAfter:45,fadeEnabled:true,fadeAfter:75,fadeDuration:10,animalStyle:'classic'};
+ let scene={width:1000,height:240,size:64,autonomy:true,autoAfter:8,sleepAfter:45,fadeEnabled:true,fadeAfter:75,fadeDuration:10,animalStyle:'illustrated'};
  const duration={idle:2500,walk:3000,dash:2000,jump:950,sit:5000,sleep:7000,cheer:2700,laugh:2500,surprise:2000,clap:2800,shrug:2500,sad:3000};
  function xAt(p,t=now()){const m=p.move;if(!m)return p.x;const u=Math.max(0,Math.min(1,(t-m.start)/(m.end-m.start)));return m.from+(m.to-m.from)*u}
  function bounds(p){const margin=scene.size*(p.kind==='human'?.7:p.kind==='capybara'?.5:.44)+8;return[margin,scene.width-margin]}

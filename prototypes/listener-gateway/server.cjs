@@ -21,13 +21,14 @@ function createGateway(options={}){
  let settingsWarning=null;
  if(store)try{model.config({enabled:false,effects:store.loadEffects()});}catch{settingsWarning='絵文字ぽんの設定を読み込めませんでした。';}
  let fixedPublicUrl=null;
- try{const value=options.fixedPublicUrl||(options.persistSettings?JSON.parse(fs.readFileSync(path.join(options.dataDirectory||path.resolve(__dirname,'../../data/listener-gateway'),'fixed-public.json'),'utf8')).site:null);if(/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.chatgpt\.site$/.test(value||''))fixedPublicUrl=value;}catch{}
+ const mode=options.connectionMode||'auto';
+ if(mode==='fixed'||mode==='auto')try{const value=options.fixedPublicUrl||(options.persistSettings?JSON.parse(fs.readFileSync(path.join(options.dataDirectory||path.resolve(__dirname,'../../data/listener-gateway'),'fixed-public.json'),'utf8')).site:null);if(/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.chatgpt\.site$/.test(value||''))fixedPublicUrl=value;}catch{}
  if(store)try{const saved=store.load();if(saved)model.sceneConfig(saved);}catch{settingsWarning='保存済み表示設定を読み込めませんでした。初期値で起動しています。';}
  const renderOrigin=()=>renderer?.listening?'http://127.0.0.1:'+renderer.address().port:null;
  const diagnostic=options.diagnostic||(options.persistSettings?createConnectionLog(options.dataDirectory||path.resolve(__dirname,'../../data/listener-gateway')):()=>{});
  let publicStopReason=null;
  function activePublic(){if(publicOrigin&&(publicNow()>=publicUntil||publicNow()-publicHeartbeat>90000)){publicStopReason=publicNow()>=publicUntil?'publication-deadline':'heartbeat-expired';diagnostic('public-expired',{reason:publicStopReason,gap_ms:publicNow()-publicHeartbeat});publicOrigin=null;publicUntil=0;model.config({enabled:false,effects:model.publicState().effects});}return publicOrigin;}
- const adminState=()=>{const publicUrl=activePublic();return {...model.adminState(),stamps:stamps.admin(),renderOrigin:renderOrigin(),settingsPersistent:!!store,settingsWarning,fixedPublicUrl,publicUrl,publicUntil,publicStopReason,publicAvailable:!!publicPanel?.listening};};
+ const adminState=()=>{const publicUrl=activePublic();return {...model.adminState(),stamps:stamps.admin(),renderOrigin:renderOrigin(),settingsPersistent:!!store,settingsWarning,connectionMode:mode,fixedPublicUrl,publicUrl,publicUntil,publicStopReason,publicAvailable:!!publicPanel?.listening};};
  function broadcast(force=false){model.tick();if(!viewers.size)return;const revision=model.renderRevision();if(!force&&revision===lastRevision&&Date.now()-lastHeartbeat<1000)return;const snapshot=renderSnapshot();lastRevision=revision;lastHeartbeat=Date.now();const payload='data: '+JSON.stringify(snapshot)+'\n\n';for(const res of viewers){if(res.destroyed||res.writableEnded){viewers.delete(res);continue}try{if(res.writableLength>65536||!res.write(payload)){viewers.delete(res);res.destroy();}}catch{viewers.delete(res);res.destroy();}}}
  const mac=value=>crypto.createHmac('sha256',secret).update(value).digest('hex');
  function equal(a,b){return typeof a==='string'&&typeof b==='string'&&/^[a-f0-9]{64}$/.test(a)&&a.length===b.length&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b))}

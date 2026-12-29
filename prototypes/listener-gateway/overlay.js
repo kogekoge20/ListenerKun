@@ -31,7 +31,7 @@
    const baseX=m?m.from+(m.to-m.from)*Math.max(0,Math.min(1,(time-m.start)/(m.end-m.start))):a.x;
    const scale=scene.size/(a.kind==='human'?86:78)*(a.kind==='human'?1:a.kind==='capybara'?.82:.68);
    const av=avoid('actor:'+a.id,baseX,floor-scene.size-60-p.pose.jump*scale,scene.height,Math.max(32,scene.size*.65),now,dt),x=baseX+av.offset;
-   c.save();c.globalAlpha=opacity*av.alpha;c.translate(x,floor);c.scale(scale,scale);if(a.kind==='human')listenerRig.human(c,p);else if(scene.animalStyle!=='illustrated'||!window.listenerIllustratedAnimals?.draw(c,p,time/1000))listenerAnimals.draw(c,p,time/1000);c.restore();
+   c.save();c.globalAlpha=opacity*av.alpha;c.translate(x,floor);c.scale(scale,scale);if(a.kind==='human')listenerRig.human(c,p);else if(scene.animalStyle==='classic'||!window.listenerIllustratedAnimals?.draw(c,p,time/1000))listenerAnimals.draw(c,p,time/1000);c.restore();
    c.save();c.globalAlpha=opacity*av.alpha;c.font='10px "Yu Gothic UI",sans-serif';c.textAlign='center';c.fillStyle='#e7f1e4';c.strokeStyle='#304136';c.lineWidth=2;c.strokeText((a.test?'試験':'リスナー')+a.id,x,scene.height-6);c.fillText((a.test?'試験':'リスナー')+a.id,x,scene.height-6);c.restore();
    const b=a.bubble;if(b&&time<b.end){const alpha=Math.max(0,Math.min(1,(time-b.start)/150,(b.end-time)/200))*opacity*av.alpha;const height=scene.size*(a.kind==='human'?1:a.kind==='capybara'?.5:.64);bubble(b.emoji,Math.max(20,Math.min(scene.width-20,x+15)),Math.max(18,floor-height-24-p.pose.jump*scale),alpha);}
   }

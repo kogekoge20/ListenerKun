@@ -10,6 +10,36 @@ using System.Windows.Media;
 
 namespace ListenerDesktop;
 
+enum ConnectionMode { Local, Quick, Fixed }
+
+static class ConnectionPreference
+{
+    static string FileName(string folder) => Path.Combine(folder,"connection-mode.txt");
+    internal static ConnectionMode Read(string folder)
+    {
+        try {
+            var path=FileName(folder);
+            if(!File.Exists(path))
+                return File.Exists(Path.Combine(Path.GetDirectoryName(folder)!,"listener-gateway","fixed-public.json"))
+                    ?ConnectionMode.Fixed:ConnectionMode.Local;
+            return File.ReadAllText(path).Trim() switch {
+                "quick"=>ConnectionMode.Quick,"fixed"=>ConnectionMode.Fixed,_=>ConnectionMode.Local
+            };
+        }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){return ConnectionMode.Local;}
+    }
+    internal static void Save(string folder, ConnectionMode mode)
+    {
+        Directory.CreateDirectory(folder);
+        var path=FileName(folder);
+        var tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try {
+            File.WriteAllText(tmp,mode.ToString().ToLowerInvariant());
+            File.Move(tmp,path,true);
+        } finally { File.Delete(tmp); }
+    }
+}
+
 sealed class LocalGuide : Window
 {
     // Separate from the old setup-seen marker: viewing a guide isn't opting out.
@@ -62,19 +92,16 @@ sealed class LocalGuide : Window
             Title=heading.Text=connection?"公開URLの接続ガイド":"ローカル動作確認";
             if(connection)
             {
-                notice.Text="初めての方は「接続設定」で参加ページを作る準備から始めます。登録済みなら手順3へ進んでください。";
+                notice.Text="配信ごとにURLを発行する「かんたん接続」はアカウント不要です。毎回同じURLを使う場合は「固定URL」を選びます。";
                 Step(1,"「まとめて準備」を実行済みの場合は、「配信・参加管理」で「まとめて停止」を押します。");
-                Step(2,"「新しい参加ページを準備する」を押し、画面の手順でキーを生成して固定URLを保存します。ページとキーをお持ちなら「作成済みの参加ページを登録する」を開きます。");
-                Step(3,"「接続ツールあり」を確認し、「配信・参加管理」で「まとめて準備」を押します。");
-                Step(4,"固定URLへの接続が完了したら「参加をONにする」を押し、「リスナーURLをコピー」で取得したURLを共有します。");
+                Step(2,"「接続設定」で接続方法を選び、案内に沿って cloudflared.exe を用意します。固定URLを選んだ場合は参加ページも登録します。");
+                Step(3,"「接続ツールあり」を確認し、「配信・参加管理」で「まとめて準備」を押します。ここで外部にページが公開されます。");
+                Step(4,"発行・接続後に「参加をONにする」→「リスナーURLをコピー」を押します。表示されたQRコードをスマホで読み取って確認できます。公開終了は「まとめて停止」です。");
                 changePage.Content="ローカル動作確認に戻る";
             }
             else
             {
-                var registered=File.Exists(Path.Combine(Path.GetDirectoryName(directory)!,"listener-gateway","fixed-public.json"));
-                notice.Text=registered
-                    ?"固定URLの設定があります。「まとめて準備」を押すと外部接続も試みます。参加受付は別途ONにしてください。"
-                    :"「固定URLが未設定」と表示されても、このPCでキャラクターやスタンプの操作、OBSでの表示を確認できます。";
+                notice.Text="このPCだけで試すときは、「接続設定」で「ローカル動作確認」を選びます。他の方法では「まとめて準備」で外部接続を開始します。";
                 Step(1,"「配信・参加管理」で「まとめて準備」を押します。準備が終わると同じボタンが「まとめて停止」に変わります。");
                 Step(2,"「表示設定」→「表示テスト開始」で位置を確認したら「表示テスト終了」を押します。");
                 Step(3,"「配信・参加管理」に戻り、「参加をONにする」→「受付パネルを開く」→「参加する」の順に押します。");
@@ -138,7 +165,12 @@ sealed class SetupPage : ScrollViewer
     static readonly Brush Green = new SolidColorBrush(Color.FromRgb(32, 105, 85));
     static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(77, 99, 92));
     static readonly Brush Line = new SolidColorBrush(Color.FromRgb(211, 226, 217));
-    readonly string gateway, config;
+    readonly string directory, gateway, config;
+    readonly RadioButton[] choices;
+    readonly TextBlock modeHint=Paragraph(""), toolState=Paragraph("");
+    readonly FrameworkElement localCard, quickCard, fixedCard, toolCard;
+    internal ConnectionMode Mode { get; private set; }
+    internal event Action<ConnectionMode>? ModeChanged;
     readonly Func<bool> canConfigure;
     readonly TextBlock state = Paragraph(""), result = Paragraph("");
     readonly TextBox site = new() { MaxLength=200, Padding=new Thickness(9,6,9,6) };
@@ -156,6 +188,8 @@ sealed class SetupPage : ScrollViewer
     internal SetupPage(string directory, Func<bool> canConfigure)
     {
         this.canConfigure=canConfigure;
+        this.directory=directory;
+        Mode=ConnectionPreference.Read(directory);
         gateway=Path.Combine(Path.GetDirectoryName(directory)!,"listener-gateway");
         config=Path.Combine(gateway,"fixed-public.json");
         VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
@@ -164,9 +198,51 @@ sealed class SetupPage : ScrollViewer
         Content=body;
         body.Children.Add(Paragraph("リスナー君（仮）",14,Green,true));
         body.Children.Add(Paragraph("接続設定",26,Ink,true));
-        body.Children.Add(Paragraph("インターネット経由でリスナーを招待するときに設定します。"));
+        body.Children.Add(Paragraph("「まとめて準備」で使う接続方法を選びます。選択は自動保存されます。"));
+        var selector=Card(body,"接続方法");
+        choices=new[]{"ローカル動作確認","かんたん接続（一時URL）","固定URL（ChatGPT Sites）"}
+            .Select(label=>new RadioButton { Content=label,Foreground=Ink,GroupName="listener-mode",
+                Margin=new Thickness(0,9,22,6),VerticalContentAlignment=VerticalAlignment.Center }).ToArray();
+        var modes=new WrapPanel();
+        foreach(var button in choices) {
+            modes.Children.Add(button);
+            button.Click+=(_,_)=>SelectMode((ConnectionMode)Array.IndexOf(choices,button));
+        }
+        selector.Children.Add(modes);
+        selector.Children.Add(modeHint);
+
+        var local=Card(body,"このPCだけで試す");
+        localCard=ParentCard(local);
+        local.Children.Add(Paragraph("外部には公開しません。アカウントや接続ツールなしで、操作・スタンプ・OBS表示を確認できます。"));
+        local.Children.Add(Paragraph("「配信・参加管理」で「まとめて準備」を押し、「参加をONにする」→「受付パネルを開く」の順に進みます。"));
+
+        var tools=Card(body,"接続ツールの準備");
+        toolCard=ParentCard(tools);
+        tools.Children.Add(toolState);
+        tools.Children.Add(Paragraph("Windows 64-bit 版を公式サイトから取得し、名前を cloudflared.exe にして data\\listener-gateway\\tools に置きます。"));
+        var actions=new WrapPanel();
+        void Add(string label,Action action) {
+            var b=ActionButton(label);
+            b.Margin=new Thickness(0,10,8,0);
+            b.Click+=(_,_)=>action();actions.Children.Add(b);
+        }
+        Add("公式ダウンロードを開く",()=>Open("https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/"));
+        Add("配置先フォルダーを開く",()=>Open(Path.Combine(gateway,"tools"),true));
+        Add("再確認",RefreshTool);
+        tools.Children.Add(actions);
+
+        var quick=Card(body,"一時URLで招待する");
+        quickCard=ParentCard(quick);
+        quick.Children.Add(Paragraph("ChatGPT・Cloudflare のアカウントは不要です。Cloudflare Quick Tunnels はテスト用で、接続の継続は保証されません。"));
+        quick.Children.Add(Paragraph("1　「配信・参加管理」で「まとめて準備」を押します。この時点でURLを知る人がページを開けます。",14,Ink,true));
+        quick.Children.Add(Paragraph("2　発行後、「参加をONにする」→「リスナーURLをコピー」を押すと、URLがコピーされ、スマホで確認できるQRコードが表示されます。"));
+        quick.Children.Add(Paragraph("3　「参加をOFFにする」は一時停止です。「まとめて停止」で公開を終えます。次回はURLが変わります。"));
+        var guide=ActionButton("かんたん接続ガイドを開く");
+        guide.Click+=(_,_)=>Open(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(gateway)!)!,"かんたん接続ガイド.txt"));
+        quick.Children.Add(guide);
 
         var remote=Card(body,"リスナーを招待する  ·  ChatGPT Sites");
+        fixedCard=ParentCard(remote);
         remote.Children.Add(Paragraph("配信者が固定URLを作るには、Sites で一般公開できるアカウントと専用の中継サイトが必要です。一般公開された参加ページを使うリスナーはログイン不要です。"));
         remote.Children.Add(state);
         remote.Children.Add(create);
@@ -200,6 +276,41 @@ sealed class SetupPage : ScrollViewer
         remote.Children.Add(result);
         remote.Children.Add(Paragraph("接続ツールの準備は README.md を参照してください。通常版と分けて試す手順は「別添・接続テスト.md」にあります。",13));
         remote.Children.Add(Paragraph("この画面ではサイトの新規作成や外部接続は行いません。登録後の接続は「まとめて準備」で開始します。",13));
+        RefreshStatus();
+    }
+
+    static FrameworkElement ParentCard(StackPanel panel)=>(Border)panel.Parent;
+
+    void Open(string path,bool folder=false)
+    {
+        try {
+            if(folder)Directory.CreateDirectory(path);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path){UseShellExecute=true});
+        }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException){
+            toolState.Foreground=Brushes.Firebrick;toolState.Text="開けませんでした。配布フォルダーの「かんたん接続ガイド.txt」または README.md を確認してください。";
+        }
+    }
+    void RefreshTool()
+    {
+        bool ok=File.Exists(Path.Combine(gateway,"tools","cloudflared.exe"));
+        toolState.Foreground=ok?Green:Brushes.SaddleBrown;
+        toolState.Text=ok?"接続ツールあり（接続先は未検証）":"cloudflared.exe が見つかりません。配置したら「再確認」を押してください。";
+    }
+    void SelectMode(ConnectionMode next)
+    {
+        if(!canConfigure()||next==Mode){RefreshStatus();return;}
+        try { ConnectionPreference.Save(directory,next); }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){
+            RefreshStatus();
+            modeHint.Foreground=Brushes.Firebrick;
+            modeHint.Text="接続方法を保存できませんでした。選択は変更していません。書き込み権限を確認してください。";
+            return;
+        }
+        ClearSecret();
+        Mode=next;
+        RefreshStatus();
+        ModeChanged?.Invoke(Mode);
     }
 
     static TextBlock Paragraph(string text,double size=14,Brush? color=null,bool bold=false) =>
@@ -272,6 +383,20 @@ sealed class SetupPage : ScrollViewer
 
     internal void RefreshStatus()
     {
+        foreach(var button in choices)button.IsEnabled=canConfigure();
+        choices[(int)Mode].IsChecked=true;
+        localCard.Visibility=Mode==ConnectionMode.Local?Visibility.Visible:Visibility.Collapsed;
+        quickCard.Visibility=Mode==ConnectionMode.Quick?Visibility.Visible:Visibility.Collapsed;
+        fixedCard.Visibility=Mode==ConnectionMode.Fixed?Visibility.Visible:Visibility.Collapsed;
+        toolCard.Visibility=Mode==ConnectionMode.Local?Visibility.Collapsed:Visibility.Visible;
+        modeHint.Foreground=canConfigure()?Green:Brushes.SaddleBrown;
+        modeHint.Text=canConfigure()?Mode switch {
+            ConnectionMode.Quick=>"準備のたびに新しいURLを発行します。保存済みの固定URLとキーはそのまま残ります。",
+            ConnectionMode.Fixed=>"登録した参加ページのURLを毎回使います。",
+            _=>"外部から招待する場合は「かんたん接続」または「固定URL」を選んでください。"
+        }:"変更するには「配信・参加管理」で「まとめて停止」を押してください。";
+        RefreshTool();
+        if(Mode!=ConnectionMode.Fixed)return;
         bool exists=File.Exists(config);
         string status="固定URL 未登録";
         if(exists)
@@ -290,9 +415,8 @@ sealed class SetupPage : ScrollViewer
             }
             catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException){}
         }
-        bool tool=File.Exists(Path.Combine(gateway,"tools","cloudflared.exe"));
         state.Foreground=Green;
-        state.Text=status+Environment.NewLine+(tool?"接続ツールあり（接続先は未検証）":"外部接続には data/listener-gateway/tools/cloudflared.exe が別途必要です。");
+        state.Text=status;
         replace.Visibility=exists?Visibility.Visible:Visibility.Collapsed;
         save.IsEnabled=canConfigure();
         create.Visibility=exists||draft!=null?Visibility.Collapsed:Visibility.Visible;

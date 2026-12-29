@@ -1,0 +1,51 @@
+const assert=require('node:assert/strict'),{randomBytes,randomUUID}=require('node:crypto');
+const {createGateway}=require('../prototypes/listener-gateway/server.cjs');
+const http=require('node:http');
+function rawRequest(url,options={}){return new Promise((resolve,reject)=>{const request=http.request(url,{method:options.method||'GET',headers:options.headers},response=>{const chunks=[];response.on('data',chunk=>chunks.push(chunk));response.on('end',()=>resolve(new Response(Buffer.concat(chunks),{status:response.statusCode,headers:response.headers})));});request.on('error',reject);request.end(options.body);});}
+(async()=>{
+ let time=Date.now(),checks=0;const app=createGateway({connectionMode:'quick',secret:randomBytes(32),publicNow:()=>time,adminPort:0,panelPort:0,renderPort:0,publicPort:0}),urls=await app.start();
+ const check=(ok,name)=>{assert.ok(ok,name);checks++;console.log('PASS '+name)};
+ const origin='https://rcg-isolated-test.trycloudflare.com';
+ try{
+  const admin=await(await fetch(urls.admin+'api/session')).json();
+  const config=(route,body)=>fetch(urls.admin+route,{method:'POST',headers:{Origin:new URL(urls.admin).origin,'Content-Type':'application/json','X-CSRF-Token':admin.csrf},body:JSON.stringify(body)});
+  const request=(route,extra={})=>rawRequest(urls.publicIngress+route,{...extra,headers:{Host:new URL(origin).host,'X-Forwarded-Proto':'https',...extra.headers}});
+  check((await request('')).status===503,'public port fails closed before configured');
+  check((await config('api/public',{origin:'http://attacker.test'})).status===400,'non-HTTPS public origin is rejected');
+  check((await config('api/public',{origin:'https://bad.trycloudflare.com/path'})).status===400,'public origin with path is rejected');
+  check((await config('api/public',{origin})).status===200,'admin can authorize exact temporary hostname');
+  check((await request('',{headers:{Host:'attacker.test'}})).status===421,'unknown Host rejected');
+  check((await request('',{headers:{'X-Forwarded-Proto':'http'}})).status===403,'non-HTTPS forwarding rejected');
+  check((await request('api/session',{headers:{Origin:'https://evil.test'}})).status===403,'cross-origin bootstrap rejected');
+  check((await request('')).status===200,'dedicated public port serves listener page');
+  const bootstrap=await request('api/session'),cookie=bootstrap.headers.get('set-cookie'),session=await bootstrap.json();
+  check(cookie.startsWith('__Host-')&&cookie.includes('Secure')&&cookie.includes('HttpOnly')&&cookie.includes('SameSite=Strict'),'public identity uses a host-only Secure HttpOnly cookie');
+  check(!session.enabled&&!session.renderOrigin&&!session.participants&&!session.publicUrl,'public state has no private management details');
+  const headers={Origin:origin,Cookie:cookie.split(';')[0],'Content-Type':'application/json','X-CSRF-Token':session.csrf};
+  const post=(route,body,extra={})=>request(route,{method:'POST',headers:{...headers,...extra},body:JSON.stringify(body)});
+  check((await post('api/join',{epoch:session.epoch,kind:'cat',color:'#80c4a3'})).status===409,'published URL does not auto-enable participation');
+  for(const route of ['admin.html','server.cjs','api/config','state','events','overlay.js','../data/listener-gateway/browser-cookie.key'])check((await request(route)).status===404,'no public route '+route);
+  check((await post('api/config',{enabled:true,effects:true})).status===404,'public token cannot enable participation');
+  const enabled=await(await config('api/config',{enabled:true,effects:false})).json();
+  check((await post('api/join',{epoch:enabled.epoch,kind:'cat',color:'#80c4a3'})).status===200,'public browser explicitly joins');
+  const action={epoch:enabled.epoch,issued_at:Date.now(),request_id:randomUUID(),action:'cheer'};
+  check((await post('api/command',action,{'X-CSRF-Token':'bad'})).status===403,'invalid public CSRF rejected');
+  check((await post('api/command',action)).status===202&&app.model.renderSnapshot().actors.length===1,'public command reaches same OBS world');
+  check((await post('api/command',action)).status===202,'duplicate command receipt is safe');
+  const stamp={epoch:enabled.epoch,request_id:randomUUID(),stampId:'builtin-happy'};
+  check((await post('api/stamp',stamp)).status===202,'Joined public client can send a stamp');
+  check((await post('api/stamp-review',{id:stamp.stampId,action:'delete'})).status===404,'No moderation through public ingress');
+  await post('api/join',{epoch:enabled.epoch,kind:'cat',color:'#80c4a3'});
+  check((await post('api/join',{epoch:enabled.epoch,kind:'cat',color:'#80c4a3'})).status===429,'repeated appearance changes are rate limited');
+  check((await config('api/public-heartbeat',{origin})).status===200,'owning helper can renew short lease');
+  await config('api/config',{enabled:false,effects:false});
+  check((await request('')).status===200&&(await post('api/stamp',{...stamp,request_id:randomUUID()})).status===409,'Pause keeps the page open but rejects actions');
+  await config('api/config',{enabled:true,effects:false});
+  const priorUntil=(await(await fetch(urls.admin+'api/state')).json()).publicUntil;
+  time+=40000;await config('api/public-heartbeat',{origin});check((await(await fetch(urls.admin+'api/state')).json()).publicUntil>priorUntil,'A valid helper heartbeat renews the publication horizon');
+  time+=90001;check((await request('api/state')).status===503&&!app.model.adminState().enabled&&app.model.adminState().count===0,'missing helper heartbeat closes public admission and clears actors');
+  await config('api/public',{origin});time+=4*3600000;check((await request('')).status===503,'Unattended publication still expires without heartbeats');
+  await config('api/public',{origin});await config('api/public',{origin:null});check((await request('')).status===503,'explicit public stop closes page');
+  console.log(checks+' public boundary checks passed.');
+ }finally{await app.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

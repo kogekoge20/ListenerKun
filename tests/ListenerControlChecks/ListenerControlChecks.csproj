@@ -6,6 +6,8 @@
   <Compile Include="../../prototypes/listener-desktop-overlay/SetupPage.cs" Link="SetupPage.cs"/>
   <Compile Include="../../prototypes/listener-desktop-overlay/TaskbarLayout.cs" Link="TaskbarLayout.cs"/>
   <Compile Include="../../prototypes/listener-desktop-overlay/ParticipationControl.cs" Link="ParticipationControl.cs"/>
+  <Compile Include="../../prototypes/listener-desktop-overlay/ListenerQr.cs" Link="ListenerQr.cs"/>
+  <Compile Include="../../prototypes/listener-desktop-overlay/ListenerShareWindow.cs" Link="ListenerShareWindow.cs"/>
   <Compile Include="../../prototypes/listener-desktop-overlay/OwnedServiceJob.cs" Link="OwnedServiceJob.cs"/>
  </ItemGroup>
 </Project>

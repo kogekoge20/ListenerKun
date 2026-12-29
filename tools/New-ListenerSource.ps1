@@ -2,13 +2,13 @@
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path -Parent $PSScriptRoot
 $groups = [ordered]@{
-    '.' = 'LICENSE NuGet.Config Build-ListenerDesktopOverlay.ps1 Start-ListenerDesktopOverlay.cmd Start-ListenerCharactersAll.cmd'
-    'prototypes/listener-desktop-overlay' = 'app.manifest ListenerDesktopOverlay.csproj OwnedServiceJob.cs ParticipationControl.cs Program.cs SetupPage.cs TaskbarLayout.cs'
+    '.' = 'LICENSE かんたん接続ガイド.txt NuGet.Config Build-ListenerDesktopOverlay.ps1 Start-ListenerDesktopOverlay.cmd Start-ListenerCharactersAll.cmd'
+    'prototypes/listener-desktop-overlay' = 'app.manifest ListenerDesktopOverlay.csproj ListenerQr.cs ListenerShareWindow.cs OwnedServiceJob.cs ParticipationControl.cs Program.cs SetupPage.cs TaskbarLayout.cs'
     'prototypes/listener-character' = 'animals.js appearance.js characters.js emoji-utils.js illustrated-animals.js index.html listener-ui.js preferences.js style.css'
     'prototypes/listener-character/assets' = 'capybara-awake-v1.png illustrated-animals-front-v2.png illustrated-animals-side-step2-v1.png illustrated-animals-side-v1.png illustrated-animals-sleep-v1.png illustrated-animals-v1.png illustrated-cat-black-v1.png illustrated-cat-calico-v1.png illustrated-dog-shiba-brown-v1.png illustrated-dog-shiba-white-v1.png illustrated-hamster-white-v1.png illustrated-penguin-chick-v1.png illustrated-penguin-rockhopper-v1.png'
     'prototypes/listener-gateway' = 'admin.html connection-log.cjs fixed-site-core.mjs fixed-site-schema.sql fixed-tunnel.cjs gateway.js model.cjs overlay.css overlay.html overlay.js panel.css panel.html rig.js server.cjs settings.cjs stamp-art.js stamp-display.css stamp-display.js stamp-panel.js stamp-ui.css stamps.cjs unified-service.cjs world.cjs'
-    'tests' = 'listener-settings-check.cjs listener-stamps-check.cjs listener-gateway-check.cjs listener-release-browser-check.cjs listener-unified-service-check.cjs listener-fixed-site-check.cjs listener-fixed-helper-check.cjs'
-    'tests/ListenerControlChecks' = 'ListenerControlChecks.csproj Program.cs'
+    'tests' = 'listener-settings-check.cjs listener-stamps-check.cjs listener-gateway-check.cjs listener-release-browser-check.cjs listener-unified-service-check.cjs listener-fixed-site-check.cjs listener-fixed-helper-check.cjs listener-public-check.cjs'
+    'tests/ListenerControlChecks' = 'ListenerControlChecks.csproj Program.cs ReadQr.cs'
     'tools' = 'New-ListenerSource.ps1 New-ListenerSite.ps1'
     'tools/listener-site' = 'README.md owner.mjs'
 }

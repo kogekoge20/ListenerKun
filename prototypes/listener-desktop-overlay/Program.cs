@@ -22,7 +22,7 @@ static class Program
         var active = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners();
         if (!first || active.Any(ep => ep.Port is >= 17871 and <= 17874))
         {
-            MessageBox.Show("通常版または参加サーバーが起動中か、ポート 17871～17874 が使用中です。終了後にもう一度起動してください。", "リスナー君（仮） ベータ版 v1.0.0-beta.1");
+            MessageBox.Show("通常版または参加サーバーが起動中か、ポート 17871～17874 が使用中です。終了後にもう一度起動してください。", "リスナー君（仮） ベータ版 v1.0.0-beta.2");
             return;
         }
         var root = FindRoot();
@@ -70,7 +70,11 @@ sealed class Controller : Window
     public Controller(string folder, bool diagnostic)
     {
         data = folder; diagnostics = diagnostic;
-        Title = "リスナー君（仮） ベータ版 v1.0.0-beta.1｜配信コントロール"; Width = 1040; Height = 850; MinWidth = 600; MinHeight = 600;
+        Title = "リスナー君（仮） ベータ版 v1.0.0-beta.2｜配信コントロール";
+        var work = SystemParameters.WorkArea;
+        Width = Math.Min(1040, work.Width); Height = Math.Min(980, work.Height);
+        MinWidth = Math.Min(600, Width); MinHeight = Math.Min(600, Height);
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         FontFamily = new FontFamily("Yu Gothic UI"); FontSize = 14; Background = new SolidColorBrush(Color.FromRgb(245, 247, 242));
         var area = Forms.Screen.PrimaryScreen!.Bounds;
         current = new Placement(area.Left, area.Top, area.Width, area.Height);
@@ -90,6 +94,10 @@ sealed class Controller : Window
         shell.Children.Add(pages);
         pages.Children.Add(participation);
         var setup=new SetupPage(data,()=>participation.CanConfigure);
+        participation.SelectMode(setup.Mode);
+        setup.ModeChanged+=participation.SelectMode;
+        participation.ConnectionRequested+=()=>tabs.SelectedIndex=3;
+        participation.PhaseChanged+=()=>{if(setup.Visibility==Visibility.Visible)setup.RefreshStatus();};
         pages.Children.Add(setup);
         void SelectPage()
         {
@@ -125,7 +133,8 @@ sealed class Controller : Window
         ContentRendered+=OnFirstRender;
         var body=new StackPanel{Margin=new Thickness(16,8,16,0)};
         var scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        SizeChanged+=(_,_)=>scroll.MaxHeight=Math.Max(210,ActualHeight*.5);
+        // Reserve space for the preview below even when the placement details are expanded.
+        participation.SizeChanged+=(_,_)=>scroll.MaxHeight=Math.Max(210,participation.ActualHeight*.54);
         participation.AttachControls(scroll);
         var row=new WrapPanel();body.Children.Add(row);
         foreach(var screen in Forms.Screen.AllScreens) screens.Items.Add(screen.DeviceName+(screen.Primary?"（メイン）":"")+$" {screen.Bounds.Width}×{screen.Bounds.Height}");

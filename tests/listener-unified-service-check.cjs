@@ -23,5 +23,56 @@ const assert=require('node:assert/strict');const {createUnifiedService}=require(
  const preparing=slowPublic.prepare();await new Promise(r=>setImmediate(r));
  check(progress.some(e=>e.type==='server-ready')&&!progress.some(e=>e.type==='ready'),'Local server readiness is emitted while public connection is still pending');
  completeTunnel();await preparing;check(progress.at(-1).type==='ready','Public ready is reported only after the tunnel confirms readiness');await slowPublic.stop();
+ // Exercise both new modes with a real random-port server. The only fake is the tunnel process.
+ const {createGateway}=require('../prototypes/listener-gateway/server.cjs');
+ const {createFixedTunnel}=require('../prototypes/listener-gateway/fixed-tunnel.cjs');
+ const {mock}=require('node:test'),fs=require('node:fs'),path=require('node:path'),{PassThrough}=require('node:stream'),{EventEmitter}=require('node:events');
+ const location=path.resolve(__dirname,'../data/listener-gateway'),exists=fs.existsSync,write=fs.writeFileSync;
+ mock.method(fs,'existsSync',p=>p===path.join(location,'tools/cloudflared.exe')||exists(p));
+ mock.method(fs,'writeFileSync',(p,...a)=>p===path.join(location,'fixed-tunnel-empty.yml')?undefined:write(p,...a));
+ try {
+  for(const mode of ['local','quick']){
+   let urls,child,settingsReads=0;
+   const signals=[];
+   const localFetch=async(url,init={})=>{
+    if(!urls)throw new Error('offline');
+    assert.equal(new URL(url).origin,'http://127.0.0.1:17871');
+    return fetch(new URL(new URL(url).pathname,urls.admin),init.headers?{...init,headers:{...init.headers,Origin:new URL(urls.admin).origin}}:init);
+   };
+   const instance=createUnifiedService({
+    fetchImpl:localFetch,emit:e=>signals.push(e),readConfig:()=>{settingsReads++;throw new Error('Unexpected Site read');},
+    makeGateway:options=>{
+     const app=createGateway({...options,publicPort:options.publicPort===17874?0:undefined,adminPort:0,panelPort:0,renderPort:0,
+      fixedPublicUrl:'https://saved.fixture.chatgpt.site',persistSettings:false,secret:require('node:crypto').randomBytes(32)});
+     return {start:async()=>{urls=await app.start();},close:app.close};
+    },
+    makeTunnel:options=>createFixedTunnel({...options,diagnostic:()=>{},fetchImpl:localFetch,spawnImpl:()=>{
+     child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();
+     child.kill=()=>{child.killed=true;child.emit('exit',0);};
+     setImmediate(()=>child.stderr.write('https://only-listener.trycloudflare.com\n'));
+     return child;
+    }})
+   });
+   try{
+    await instance.prepare(mode);
+    const live=await(await fetch(urls.admin+'api/state')).json();
+    check(signals.at(-1).type==='ready'&&live.connectionMode===mode&&!live.enabled,mode+' prepare succeeds with participation OFF');
+    check(settingsReads===0&&!live.fixedPublicUrl,mode+' never loads or suggests saved fixed URL');
+    if(mode==='quick'){
+     check(signals.at(-1).publicReady&&live.publicUrl==='https://only-listener.trycloudflare.com','Temporary URL returned by admin for copy');
+     check(!JSON.stringify(signals).includes('trycloudflare.com'),'No private invitation in process output');
+     const session=await(await fetch(urls.admin+'api/session')).json();
+     const toggle=enabled=>fetch(urls.admin+'api/config',{method:'POST',headers:{Origin:new URL(urls.admin).origin,'Content-Type':'application/json','X-CSRF-Token':session.csrf},body:JSON.stringify({enabled,effects:false})}).then(r=>r.json());
+     check((await toggle(true)).enabled&&(await toggle(false)).publicUrl===live.publicUrl,'Pause keeps the same temporary URL');
+    }else check(!child&&!urls.publicIngress&&!signals.at(-1).publicReady,'Local mode does not bind the internet ingress or launch a helper');
+   } finally {await instance.stop();}
+   check(!urls.publicIngress||child.killed,mode+' stop leaves no owned tunnel');
+  }
+ } finally {mock.restoreAll();}
+ const conflict=[];
+ const other=createUnifiedService({emit:e=>conflict.push(e),fetchImpl:async()=>Response.json(healthy),makeTunnel:()=>{throw new Error('unexpected')}});
+ await other.prepare('quick');
+ check(conflict.at(-1).type==='error'&&conflict.at(-1).message.includes('以前の公開用cmd'),'Explicit mode refuses to publish another running installation');
+ await other.stop();
  console.log(count+' unified service checks passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});

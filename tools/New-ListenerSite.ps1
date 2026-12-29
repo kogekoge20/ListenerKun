@@ -25,8 +25,7 @@ foreach($f in (Get-ChildItem -LiteralPath "$c/assets" -Filter '*.png' -File)){
         Copy-Item -LiteralPath $f.FullName -Destination "$stage/public/assets"
     }
 }
-$html=[IO.File]::ReadAllText("$g/panel.html").Replace(' · ローカル試作','')
-$html=$html.Replace('このPC内だけの連動試作です。参加すると共通表示に登場し、操作を反映します。外部公開はまだ行っていません。','配信者が受付を開いている間だけ参加できます。')
+$html=[IO.File]::ReadAllText("$g/panel.html")
 Write-SiteText 'lib/panel-html.ts' ('export const panelHtml = '+(ConvertTo-Json -InputObject $html -Compress)+';')
 Write-SiteText 'app/route.ts' @'
 import {panelHtml} from '../lib/panel-html';
